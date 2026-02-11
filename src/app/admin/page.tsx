@@ -1,48 +1,37 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useAccount, useConnect, useDisconnect, useWriteContract, useWaitForTransactionReceipt, useReadContract } from 'wagmi'
-import { injected } from 'wagmi/connectors'
+import { useAccount, useWriteContract, useWaitForTransactionReceipt, useReadContract } from 'wagmi'
 import { CONTRACT_ADDRESS, CONTRACT_ABI } from '@/utils/constants'
-import { ShieldCheck, UserPlus, Activity, Wallet, Info, AlertCircle, LogOut, ChevronLeft, Trash2, Ban, Stethoscope, Users, User } from 'lucide-react'
+import { ShieldAlert, UserCheck, UserX, Users, Activity, Loader2, Lock, ChevronLeft, Search, PlusCircle } from 'lucide-react'
 import Link from 'next/link'
 
-// --- 📸 CONFIG: MAP ADDRESSES TO IMAGES HERE ---
-const DOCTOR_PHOTOS: { [key: string]: string } = {
-  // REPLACE THESE WITH YOUR REAL WALLET ADDRESSES (Lower case is safer)
- 
-// Doctor 1 (Account #1) -> Uses doc1.png
-"0x70997970c51812dc3a010c7d01b50e0d17dc79c8": "/doctor-pic.png", // Account #1 (Default Hardhat)
-  "0x8626f6940e2eb28930efb4cef49b2d1f2c9c1199": "/doc2.png", // Account #2
-  "0xdd2fd4581271e230360230f9337d5c0430bf44c0": "/doc3.png", // Account #3
-};
-
-// Helper function to pick the image
-const getDocImage = (address: string) => {
-  const normalizedAddr = address ? address.toLowerCase() : "";
-  // Return the mapped image, or a default generic one if not found
-  return DOCTOR_PHOTOS[normalizedAddr] || "/doctor-pic.png";
-};
-// ------------------------------------------------
-
-export default function AdminPortal() {
+export default function AdminDashboard() {
   const { address, isConnected } = useAccount()
-  const { connect } = useConnect()
-  const { disconnect } = useDisconnect()
   const [mounted, setMounted] = useState(false)
   
-  const [docAddress, setDocAddress] = useState('')
-  const [docName, setDocName] = useState('')
+  // Form State
+  const [newDocAddr, setNewDocAddr] = useState('')
+  const [newDocName, setNewDocName] = useState('')
 
-  const { writeContract, data: hash, isPending, error } = useWriteContract()
+  const { writeContract, data: hash, isPending } = useWriteContract()
   const { isLoading: isConfirming, isSuccess: isConfirmed } = useWaitForTransactionReceipt({ hash })
 
+  // 1. GET ADMIN ADDRESS
+  const { data: adminAddress } = useReadContract({
+    address: CONTRACT_ADDRESS as `0x${string}`,
+    abi: CONTRACT_ABI,
+    functionName: 'admin',
+  })
+
+  // 2. GET ALL DOCTORS
   const { data: allDoctors, refetch: refetchDoctors } = useReadContract({
     address: CONTRACT_ADDRESS as `0x${string}`,
     abi: CONTRACT_ABI,
     functionName: 'getAllDoctors',
   })
 
+  // 3. GET ALL PATIENTS
   const { data: allPatients, refetch: refetchPatients } = useReadContract({
     address: CONTRACT_ADDRESS as `0x${string}`,
     abi: CONTRACT_ABI,
@@ -51,197 +40,206 @@ export default function AdminPortal() {
 
   useEffect(() => {
     setMounted(true)
-    if(isConnected) {
-        refetchDoctors()
-        refetchPatients()
+    if (isConfirmed) {
+      refetchDoctors()
+      setNewDocAddr('')
+      setNewDocName('')
     }
-  }, [isConnected, isConfirmed, refetchDoctors, refetchPatients])
+  }, [isConfirmed, refetchDoctors])
 
-  const handleVerify = async () => {
-    if (!docAddress || !docName) return alert("Please enter both address and name.")
+  // --- ADMIN ACTIONS ---
+  const handleVerifyDoctor = () => {
+    if (!newDocAddr || !newDocName) return alert("Enter Address and Name")
     writeContract({
       address: CONTRACT_ADDRESS as `0x${string}`,
       abi: CONTRACT_ABI,
       functionName: 'verifyDoctor',
-      args: [docAddress, docName],
+      args: [newDocAddr, newDocName],
     })
   }
 
-  const handleRevoke = (targetAddress: string) => {
-    if (!confirm("Are you sure you want to revoke this doctor's license?")) return;
+  const handleRevokeDoctor = (targetAddr: string) => {
+    if (!confirm("Are you sure you want to revoke this doctor?")) return;
     writeContract({
       address: CONTRACT_ADDRESS as `0x${string}`,
       abi: CONTRACT_ABI,
-      functionName: 'revokeDoctor', 
-      args: [targetAddress],
+      functionName: 'revokeDoctor',
+      args: [targetAddr],
     })
   }
 
   if (!mounted) return null
 
+  // ACCESS CONTROL
+  const isAdmin = address && adminAddress && address.toLowerCase() === (adminAddress as string).toLowerCase();
+
+  if (!isAdmin) {
+    return (
+      <div className="min-h-screen bg-[#020617] flex flex-col items-center justify-center text-center p-4">
+        <ShieldAlert className="h-24 w-24 text-red-500 mb-6" />
+        <h1 className="text-3xl font-black text-white mb-2">ACCESS DENIED</h1>
+        <p className="text-slate-500 mb-8">You are not the contract administrator.</p>
+        <Link href="/" className="bg-slate-800 text-white px-6 py-3 rounded-xl font-bold hover:bg-slate-700 transition-all">Return Home</Link>
+      </div>
+    )
+  }
+
   return (
-    <main className="min-h-screen bg-[#020617] text-slate-100 selection:bg-blue-500/30 font-sans pb-20">
-      <nav className="flex justify-between items-center px-10 py-6 border-b border-slate-800/60 bg-[#020617]/80 backdrop-blur-xl sticky top-0 z-50">
+    <main className="min-h-screen bg-[#020617] text-slate-100 font-sans pb-20">
+      <nav className="flex justify-between items-center px-10 py-6 border-b border-slate-800/60 bg-[#020617]/80 sticky top-0 z-50 backdrop-blur-md">
         <div className="flex items-center gap-3">
-          <Link href="/" className="p-2 hover:bg-slate-800 rounded-xl transition-colors text-slate-500 hover:text-white mr-2">
-            <ChevronLeft size={20} />
-          </Link>
-          <div className="bg-blue-600 p-2 rounded-lg shadow-lg shadow-blue-500/20">
-            <Activity className="text-white h-6 w-6" />
-          </div>
-          <h1 className="text-xl font-bold tracking-tight">Medichain <span className="text-blue-500 text-sm font-medium uppercase ml-1 tracking-widest">Admin</span></h1>
+          <Link href="/" className="p-2 hover:bg-slate-800 rounded-xl transition-colors text-slate-500 hover:text-white mr-2"><ChevronLeft size={20} /></Link>
+          <div className="bg-red-500/10 p-2 rounded-lg"><Lock className="text-red-500 h-6 w-6" /></div>
+          <h1 className="text-xl font-bold tracking-tight">Medichain <span className="text-red-500 text-sm font-black uppercase ml-1 tracking-widest">ADMIN</span></h1>
         </div>
-        
-        <div className="flex items-center gap-4">
-          {isConnected ? (
-            <div className="flex items-center gap-4">
-              <div className="group flex items-center gap-3 bg-slate-900/80 border border-slate-700/50 px-4 py-2 rounded-2xl">
-                <div className="h-2 w-2 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.5)]" />
-                <span className="text-xs font-mono text-slate-400">
-                  {address?.slice(0, 6)}...{address?.slice(-4)}
-                </span>
-              </div>
-              <button onClick={() => disconnect()} className="p-2 hover:bg-red-500/10 rounded-lg text-slate-500 hover:text-red-400 transition-colors" title="Disconnect">
-                <LogOut size={18} />
-              </button>
-            </div>
-          ) : (
-            <button onClick={() => connect({ connector: injected() })} className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 px-5 py-2.5 rounded-xl transition-all font-bold text-sm shadow-lg shadow-blue-900/40">
-              <Wallet className="h-4 w-4" /> Connect Wallet
-            </button>
-          )}
+        <div className="px-4 py-2 bg-slate-900 rounded-full border border-slate-800 text-xs font-mono text-slate-400">
+          {address}
         </div>
       </nav>
 
-      {!isConnected ? (
-        <div className="flex flex-col items-center justify-center pt-32 px-8 text-center">
-            <div className="bg-slate-900/50 border border-slate-800 p-12 rounded-[3rem] max-w-lg shadow-2xl">
-                <Wallet className="h-16 w-16 text-slate-700 mx-auto mb-6" />
-                <h2 className="text-3xl font-bold mb-4">Authentication Required</h2>
-                <button onClick={() => connect({ connector: injected() })} className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-2xl transition-all text-lg">
-                    Connect Wallet
-                </button>
+      <div className="max-w-7xl mx-auto pt-12 px-8">
+        
+        {/* --- STATS ROW --- */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+            <div className="bg-slate-900/50 border border-slate-800 p-6 rounded-3xl flex items-center gap-4">
+                <div className="p-4 bg-emerald-500/10 rounded-2xl"><UserCheck className="text-emerald-500 h-8 w-8" /></div>
+                <div>
+                    <p className="text-slate-500 text-xs font-bold uppercase tracking-wider">Verified Doctors</p>
+                    <h3 className="text-3xl font-black text-white">
+                        {(allDoctors as any[])?.filter((d: any) => d.isVerified).length || 0}
+                    </h3>
+                </div>
+            </div>
+            <div className="bg-slate-900/50 border border-slate-800 p-6 rounded-3xl flex items-center gap-4">
+                <div className="p-4 bg-blue-500/10 rounded-2xl"><Users className="text-blue-500 h-8 w-8" /></div>
+                <div>
+                    <p className="text-slate-500 text-xs font-bold uppercase tracking-wider">Total Patients</p>
+                    <h3 className="text-3xl font-black text-white">{(allPatients as any[])?.length || 0}</h3>
+                </div>
+            </div>
+            <div className="bg-slate-900/50 border border-slate-800 p-6 rounded-3xl flex items-center gap-4">
+                <div className="p-4 bg-purple-500/10 rounded-2xl"><Activity className="text-purple-500 h-8 w-8" /></div>
+                <div>
+                    <p className="text-slate-500 text-xs font-bold uppercase tracking-wider">System Status</p>
+                    <h3 className="text-xl font-black text-emerald-400 flex items-center gap-2"><div className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></div> ONLINE</h3>
+                </div>
             </div>
         </div>
-      ) : (
-        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 pt-16 px-8">
-          
-          <div className="lg:col-span-5">
-            <div className="bg-slate-900/40 border border-slate-800 p-10 rounded-[2.5rem] shadow-2xl backdrop-blur-md sticky top-28">
-              <h3 className="text-2xl font-black mb-6 flex items-center gap-3">
-                <ShieldCheck className="text-blue-500" /> Verify Staff
-              </h3>
-              
-              <div className="space-y-6">
-                <div>
-                  <label className="block text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 mb-3 ml-1">Doctor Wallet Address</label>
-                  <input className="w-full bg-slate-950/50 border border-slate-800 rounded-2xl px-6 py-5 outline-none text-slate-200 font-mono text-sm" placeholder="0x..." value={docAddress} onChange={(e) => setDocAddress(e.target.value)} />
-                </div>
 
-                <div>
-                  <label className="block text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 mb-3 ml-1">Professional Name</label>
-                  <input className="w-full bg-slate-950/50 border border-slate-800 rounded-2xl px-6 py-5 outline-none text-slate-200" placeholder="e.g. Dr. Jane Smith" value={docName} onChange={(e) => setDocName(e.target.value)} />
-                </div>
-
-                <button onClick={handleVerify} disabled={isPending || isConfirming} className="w-full bg-blue-600 hover:bg-blue-500 text-white font-black py-6 rounded-2xl transition-all shadow-xl active:scale-[0.97] flex justify-center items-center gap-3">
-                  {isPending || isConfirming ? "Processing..." : <><UserPlus className="h-5 w-5" /> Authorize Staff</>}
-                </button>
-
-                {isConfirmed && (
-                  <div className="flex items-center gap-3 bg-emerald-500/10 border border-emerald-500/20 p-4 rounded-2xl text-emerald-400 text-sm font-bold">
-                    <ShieldCheck className="h-5 w-5" /> Database Updated
-                  </div>
-                )}
-                
-                {error && (
-                  <div className="bg-red-500/10 border border-red-500/20 p-4 rounded-2xl text-red-400 text-xs">
-                    {error.message.split('\n')[0]}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="lg:col-span-7 space-y-8">
-            <div className="bg-slate-900/60 border border-slate-800 p-8 rounded-[2.5rem]">
-               <div className="flex items-center justify-between mb-6">
-                 <h4 className="text-xl font-bold text-slate-200 flex items-center gap-3">
-                    <Stethoscope className="text-emerald-500 h-5 w-5" /> Medical Staff Directory
-                 </h4>
-                 <span className="bg-slate-800 px-3 py-1 rounded-full text-xs font-mono text-slate-400">Total: {allDoctors ? (allDoctors as any[]).length : 0}</span>
-               </div>
-
-               <div className="space-y-3 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
-                 {allDoctors && (allDoctors as any[]).map((doc, i) => (
-                   <div key={i} className={`flex items-center justify-between p-4 rounded-2xl border ${doc.isVerified ? 'bg-slate-950/50 border-slate-800' : 'bg-red-500/5 border-red-500/20'} transition-all`}>
-                      <div className="flex items-center gap-4">
-                        {/* DYNAMIC IMAGE BASED ON ADDRESS */}
-                        <div className="h-12 w-12 rounded-xl overflow-hidden border border-slate-700 bg-slate-950">
-                            <img 
-                                src={getDocImage(doc.id)} 
-                                alt="Doc"
-                                className="w-full h-full object-cover"
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
+            
+            {/* --- LEFT COL: ADD DOCTOR --- */}
+            <div className="lg:col-span-1 space-y-8">
+                <div className="bg-slate-900/40 border border-slate-800 p-8 rounded-[2.5rem] shadow-2xl">
+                    <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2"><PlusCircle className="text-emerald-500" /> Add New Doctor</h3>
+                    <div className="space-y-4">
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-bold uppercase text-slate-500 ml-1">Wallet Address</label>
+                            <input 
+                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 outline-none text-slate-200 text-sm font-mono focus:border-emerald-500/50 transition-all" 
+                                placeholder="0x..." 
+                                value={newDocAddr} 
+                                onChange={(e) => setNewDocAddr(e.target.value)} 
                             />
                         </div>
-                        <div>
-                            <div className="flex items-center gap-2">
-                                <p className="font-bold text-sm text-slate-200">{doc.name}</p>
-                                {doc.isVerified ? 
-                                    <span className="text-[10px] bg-emerald-500/10 text-emerald-500 px-2 rounded-full font-bold">VERIFIED</span> 
-                                    : 
-                                    <span className="text-[10px] bg-red-500/10 text-red-500 px-2 rounded-full font-bold">REVOKED</span>
-                                }
-                            </div>
-                            <p className="font-mono text-[10px] text-slate-500">{doc.id}</p>
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-bold uppercase text-slate-500 ml-1">Doctor Name</label>
+                            <input 
+                                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 outline-none text-slate-200 text-sm focus:border-emerald-500/50 transition-all" 
+                                placeholder="Dr. John Doe" 
+                                value={newDocName} 
+                                onChange={(e) => setNewDocName(e.target.value)} 
+                            />
                         </div>
-                      </div>
-                      
-                      {doc.isVerified && (
                         <button 
-                            onClick={() => handleRevoke(doc.id)}
-                            className="bg-red-500/10 hover:bg-red-500/20 text-red-500 p-2.5 rounded-xl border border-red-500/20 transition-colors"
-                            title="Revoke License"
+                            onClick={handleVerifyDoctor} 
+                            disabled={isPending || isConfirming || !newDocAddr || !newDocName} 
+                            className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black py-4 rounded-xl transition-all flex justify-center items-center gap-2 shadow-lg active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            <Trash2 size={16} />
+                            {isPending || isConfirming ? <Loader2 className="animate-spin" /> : <UserCheck size={20} />}
+                            {isPending ? "Processing..." : "Verify & Add Doctor"}
                         </button>
-                      )}
-                   </div>
-                 ))}
-                 {(!allDoctors || (allDoctors as any[]).length === 0) && (
-                    <p className="text-center text-slate-600 text-sm py-4">No doctors registered.</p>
-                 )}
-               </div>
+                    </div>
+                </div>
+
+                <div className="bg-slate-900/40 border border-slate-800 p-8 rounded-[2.5rem]">
+                     <h3 className="text-lg font-bold text-white mb-4">Quick Actions</h3>
+                     <p className="text-slate-500 text-sm leading-relaxed">
+                        Verifying a doctor grants them the ability to receive permissions from patients and upload records. Revoking them removes all write access immediately.
+                     </p>
+                </div>
             </div>
 
-            <div className="bg-slate-900/60 border border-slate-800 p-8 rounded-[2.5rem]">
-               <div className="flex items-center justify-between mb-6">
-                 <h4 className="text-xl font-bold text-slate-200 flex items-center gap-3">
-                    <Users className="text-blue-500 h-5 w-5" /> Patient Registry
-                 </h4>
-                 <span className="bg-slate-800 px-3 py-1 rounded-full text-xs font-mono text-slate-400">Total: {allPatients ? (allPatients as any[]).length : 0}</span>
-               </div>
+            {/* --- RIGHT COL: LISTS --- */}
+            <div className="lg:col-span-2 space-y-8">
+                
+                {/* DOCTORS LIST */}
+                <div className="bg-slate-900/40 border border-slate-800 p-8 rounded-[2.5rem]">
+                    <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2"><UserCheck className="text-emerald-500" /> Medical Staff Registry</h3>
+                    
+                    <div className="overflow-hidden rounded-2xl border border-slate-800/50">
+                        <table className="w-full text-left text-sm text-slate-400">
+                            <thead className="bg-slate-950 text-slate-200 uppercase text-[10px] font-bold tracking-wider">
+                                <tr>
+                                    <th className="px-6 py-4">Name</th>
+                                    <th className="px-6 py-4">Address</th>
+                                    <th className="px-6 py-4 text-center">Status</th>
+                                    <th className="px-6 py-4 text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-800/50 bg-slate-900/20">
+                                {(allDoctors as any[])?.length > 0 ? (allDoctors as any[]).map((doc, idx) => (
+                                    <tr key={idx} className="hover:bg-slate-800/30 transition-colors">
+                                        <td className="px-6 py-4 font-bold text-white">{doc.name}</td>
+                                        <td className="px-6 py-4 font-mono text-xs">{doc.id.slice(0, 6)}...{doc.id.slice(-4)}</td>
+                                        <td className="px-6 py-4 text-center">
+                                            {doc.isVerified ? (
+                                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">VERIFIED</span>
+                                            ) : (
+                                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-500/10 text-red-500 border border-red-500/20">REVOKED</span>
+                                            )}
+                                        </td>
+                                        <td className="px-6 py-4 text-right">
+                                            {doc.isVerified && (
+                                                <button 
+                                                    onClick={() => handleRevokeDoctor(doc.id)} 
+                                                    className="text-red-400 hover:text-red-300 hover:bg-red-500/10 p-2 rounded-lg transition-all"
+                                                    title="Revoke Access"
+                                                >
+                                                    <UserX size={16} />
+                                                </button>
+                                            )}
+                                        </td>
+                                    </tr>
+                                )) : (
+                                    <tr><td colSpan={4} className="px-6 py-8 text-center text-slate-500 italic">No doctors registered yet.</td></tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
 
-               <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
-                 {allPatients && (allPatients as any[]).map((p, i) => (
-                   <div key={i} className="flex items-center gap-4 p-4 rounded-2xl bg-slate-950/50 border border-slate-800 hover:border-blue-500/30 transition-all">
-                      <div className="h-10 w-10 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-500 border border-blue-500/20">
-                          <User size={18} />
-                      </div>
-                      <div>
-                          <p className="font-bold text-sm text-slate-200">{p.name} <span className="text-slate-500 font-normal">({p.gender}, {Number(p.age)})</span></p>
-                          <p className="font-mono text-[10px] text-slate-500">{p.id}</p>
-                      </div>
-                   </div>
-                 ))}
-                 {(!allPatients || (allPatients as any[]).length === 0) && (
-                    <p className="text-center text-slate-600 text-sm py-4">No patients registered.</p>
-                 )}
-               </div>
+                {/* PATIENTS LIST (READ ONLY) */}
+                <div className="bg-slate-900/40 border border-slate-800 p-8 rounded-[2.5rem]">
+                    <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2"><Users className="text-blue-500" /> Registered Patients</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {(allPatients as any[])?.length > 0 ? (allPatients as any[]).map((p, idx) => (
+                            <div key={idx} className="bg-slate-950 p-4 rounded-2xl border border-slate-800 flex items-center gap-4">
+                                <div className="h-10 w-10 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-400 font-bold">{p.name[0]}</div>
+                                <div>
+                                    <p className="font-bold text-slate-200 text-sm">{p.name}</p>
+                                    <p className="text-[10px] font-mono text-slate-500">{p.id.slice(0, 10)}...</p>
+                                </div>
+                            </div>
+                        )) : (
+                            <p className="text-slate-500 italic col-span-2 text-center py-4">No patients registered.</p>
+                        )}
+                    </div>
+                </div>
+
             </div>
-
-          </div>
         </div>
-      )}
+      </div>
     </main>
   )
 }
