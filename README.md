@@ -36,7 +36,13 @@ You need Node.js 22.18 or newer, the MetaMask browser extension, and a Pinata ac
 
 **2. Point the app at your chain.** In `src/utils/config.ts`, set both `rpcUrls` to `http://127.0.0.1:8545`. To test from a phone, use your computer's local network address instead. If your contract address is different, update `CONTRACT_ADDRESS` in `src/utils/constants.ts`.
 
-**3. Start the app:**
+**3. Add your Pinata token.** Create a `.env.local` file with your own token. Git ignores this file, so never put the token in the code.
+
+```env
+PINATA_JWT=your_pinata_jwt
+```
+
+**4. Start the app:**
 
 ```bash
 npm install
